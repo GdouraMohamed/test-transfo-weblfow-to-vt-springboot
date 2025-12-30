@@ -16,15 +16,12 @@ if errorlevel 1 (
 
 REM Génère un ID unique pour le message
 set /a RANDOM_NUM=%RANDOM%
-for /f "tokens=2-4 delims=/ " %%a in ('date /t') do (set DATE=%%c%%a%%b)
-for /f "tokens=1-2 delims=: " %%a in ('time /t') do (set TIME=%%a%%b)
-set MESSAGE_ID=msg-%DATE%%TIME%-%RANDOM_NUM%
-set KEY=test-key-%DATE%%TIME%
+for /f "usebackq tokens=*" %%a in (`powershell -NoProfile -Command "Get-Date -Format 'yyyyMMddHHmm'"`) do set DATETIME=%%a
+set MESSAGE_ID=msg-%DATETIME%-%RANDOM_NUM%
+set KEY=test-key-%DATETIME%
 
-REM Timestamp ISO 8601 (approximatif)
-for /f "tokens=1-3 delims=/:. " %%a in ("%date%") do set DATESTAMP=%%c-%%a-%%b
-for /f "tokens=1-2 delims=:. " %%a in ("%time%") do set TIMESTAMP=%%a:%%b:00
-set ISO_TIMESTAMP=%DATESTAMP%T%TIMESTAMP%.000Z
+REM Timestamp ISO 8601 via PowerShell pour la robustesse
+for /f "usebackq tokens=*" %%a in (`powershell -NoProfile -Command "Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fffZ'"`) do set ISO_TIMESTAMP=%%a
 
 REM Crée le message JSON (sur une ligne)
 set MESSAGE={"id": "%MESSAGE_ID%", "content": "Test message from script", "timestamp": "%ISO_TIMESTAMP%", "status": "PENDING"}
