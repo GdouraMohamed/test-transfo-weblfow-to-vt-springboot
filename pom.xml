@@ -16,7 +16,7 @@
     <artifactId>kafka-webflux-starter</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <name>Kafka WebFlux Starter</name>
-    <description>Test technique - Application WebFlux avec Kafka</description>
+    <description>Test technique - Application  Kafka avec virtual threads</description>
 
     <properties>
         <java.version>25</java.version>
@@ -26,21 +26,21 @@
     </properties>
 
     <dependencies>
-        <!-- Spring Boot WebFlux -->
+        <!-- Spring Boot WebFlux
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webflux</artifactId>
-        </dependency>
+        </dependency> -->
 
         <!-- Spring Kafka Reactive -->
         <dependency>
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka</artifactId>
         </dependency>
-        <dependency>
+     <!--   <dependency>
             <groupId>io.projectreactor.kafka</groupId>
             <artifactId>reactor-kafka</artifactId>
-        </dependency>
+        </dependency>-->
 
         <!-- Jackson pour JSON -->
         <dependency>
@@ -59,11 +59,17 @@
             <optional>true</optional>
         </dependency>
 
-        <!-- Logging -->
+        <!--ajout de spring starter-->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter</artifactId>
+        </dependency>
+
+        <!-- Logging spring-boot-starter l inclut deja
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-logging</artifactId>
-        </dependency>
+        </dependency>-->
 
         <!-- Test -->
         <dependency>
