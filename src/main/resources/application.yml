@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: kafka-webflux-starter
+
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: webflux-consumer-group
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    producer:
+      acks: all
+      retries: 3
+
+kafka:
+  input-topic: input-topic
+  output-topic: output-topic
+
+logging:
+  level:
+    root: INFO
+    com.sciam.test: DEBUG
+    reactor.kafka: DEBUG
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
