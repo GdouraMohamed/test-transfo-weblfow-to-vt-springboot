@@ -11,7 +11,7 @@ class MessageProcessorServiceTest {
 
     @Test
     void shouldCreateAckMessageWithProcessedStatus() {
-        // givn
+        // given
         Message input = Message.builder()
                 .id("msg-1")
                 .content("hello")

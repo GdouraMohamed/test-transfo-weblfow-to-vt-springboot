@@ -17,11 +17,21 @@
         </processorPath>
         <module name="kafka-webflux-starter" />
       </profile>
+      <profile name="Annotation profile for test-transfo-weblfow-to-vt-springboot" enabled="true">
+        <sourceOutputDir name="target/generated-sources/annotations" />
+        <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
+        <outputRelativeToContentRoot value="true" />
+        <processorPath useClasspath="false">
+          <entry name="$MAVEN_REPOSITORY$/org/projectlombok/lombok/unknown/lombok-unknown.jar" />
+        </processorPath>
+        <module name="test-transfo-weblfow-to-vt-springboot" />
+      </profile>
     </annotationProcessing>
   </component>
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
       <module name="kafka-webflux-starter" options="-parameters --enable-preview" />
+      <module name="test-transfo-weblfow-to-vt-springboot" options="-parameters --enable-preview" />
     </option>
   </component>
 </project>

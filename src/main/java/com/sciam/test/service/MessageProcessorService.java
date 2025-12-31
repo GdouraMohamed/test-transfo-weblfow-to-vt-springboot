@@ -40,20 +40,27 @@ public class MessageProcessorService {
 
     @KafkaListener(topics = "${kafka.input-topic}")
     public void onMessage(Message inputMessage) {
+
+        log.info("[RETRY-CHECK] tentative id={}", inputMessage.getId());
+
         log.info(
                 "Message reçu id={} | thread={} | virtual={}",
                 inputMessage.getId(),
                 Thread.currentThread().getName(),
                 Thread.currentThread().isVirtual()
         );
-        /**
-        *On ne traite pas directement ici=>on passe à un VT
-         */
-        taskExecutor.execute(() -> process(inputMessage));
+
+        //aappel direct no taskExecutor.execute!
+        process(inputMessage);
     }
 
 
-    private void process(Message inputMessage) {
+
+    public Message  process(Message inputMessage) {
+        //   tester KO
+        if (inputMessage.getContent() != null && inputMessage.getContent().contains("ERROR")) {
+            throw new IllegalStateException("Erreur métier simulée");
+        }
         try {
             simulateProcessing();
 
@@ -69,6 +76,15 @@ public class MessageProcessorService {
         } catch (Exception e) {
             log.error("Erreur traitement message id={}",inputMessage.getId(), e);
         }
+
+
+   //  Thread.sleep(100);
+
+
+        return Message.builder().id(inputMessage.getId()).content("ACK ="+inputMessage.getContent())
+                .timestamp(Instant.now())
+                .status("PROCESSED")
+                .build();
     }
 
     private void simulateProcessing() {
@@ -80,7 +96,7 @@ public class MessageProcessorService {
         }
     }
 
-    private Message createAckMessage(Message inputMessage) {
+     Message createAckMessage(Message inputMessage) {
         return Message.builder()
                 .id(inputMessage.getId())
                 .content("ACK: " + inputMessage.getContent())

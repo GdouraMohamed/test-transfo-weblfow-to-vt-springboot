@@ -1,5 +1,9 @@
 package com.sciam.test.config;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.sciam.test.kafka.KoAckDlqRecoverer;
 import com.sciam.test.model.Message;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
@@ -8,64 +12,58 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
 import org.springframework.kafka.core.*;
+import org.springframework.kafka.listener.ContainerProperties;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.support.serializer.JsonDeserializer;
 import org.springframework.kafka.support.serializer.JsonSerializer;
+import org.springframework.util.backoff.FixedBackOff;
+
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.Executors;
 
 @Configuration
 public class KafkaConfig {
 
-    /** Valeurs  depuis application.yml*/
     @Value("${spring.kafka.bootstrap-servers}")
     private String bootstrapServers;
 
     @Value("${spring.kafka.consumer.group-id}")
     private String groupId;
 
-    /** 1. Migration du code réactif vers impératif
-     * remplace reactor-kafka
-     * factory est utilisée par @KafkaListener.
-     * Plus de KafkaReceiver/ Flux/subscribe().
-     */
+    @Value("${kafka.retry.backoff-ms:200}")
+    private long backoffMs;
+
+    @Value("${kafka.retry.max-attempts:3}")
+    private long maxAttempts;
+
     @Bean
-    public ConcurrentKafkaListenerContainerFactory<String, Message>
-    kafkaListenerContainerFactory() {
+    public ConsumerFactory<String, Message> consumerFactory(
+            ObjectMapper kafkaObjectMapper
+    ) {
 
-        ConcurrentKafkaListenerContainerFactory<String, Message> factory =
-                new ConcurrentKafkaListenerContainerFactory<>();
+        Map<String, Object> props = new HashMap<>();
 
-        factory.setConsumerFactory(consumerFactory());
-
-        // Concurrence  simple
-        factory.setConcurrency(1);
-
-        return factory;
-    }
-
-    /**
-     * Consumer Kafka classic
-     *  La config Reactor est supprimée
-     */
-    @Bean
-    public ConsumerFactory<String, Message> consumerFactory() {
-        Map<String, Object> props  = new HashMap<>();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         props.put(ConsumerConfig.GROUP_ID_CONFIG, groupId);
-        props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, StringDeserializer.class);
-        props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, JsonDeserializer.class);
-        // Sécurité JSON
-        props.put(JsonDeserializer.TRUSTED_PACKAGES, "com.sciam.test.model");
-        props.put(JsonDeserializer.VALUE_DEFAULT_TYPE, Message.class);
-        // On repart du début si besoin
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
-        return new  DefaultKafkaConsumerFactory<>(props);
-    }
+        props.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
 
-    /** Utilisé par KafkaTemplate dans le service métier.
-     */
+        JsonDeserializer<Message> valueDeserializer =
+                new JsonDeserializer<>(Message.class, kafkaObjectMapper, false);
+
+        valueDeserializer.addTrustedPackages("com.sciam.test.model");
+
+        return new DefaultKafkaConsumerFactory<>(
+                props,
+                new StringDeserializer(),
+                valueDeserializer
+        );
+    }
     @Bean
     public ProducerFactory<String, Message> producerFactory() {
 
@@ -74,20 +72,64 @@ public class KafkaConfig {
         props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
         props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JsonSerializer.class);
-
-        // ACK
         props.put(ProducerConfig.ACKS_CONFIG, "all");
 
         return new DefaultKafkaProducerFactory<>(props);
     }
 
-    /** KafkaTemplate ici pour remplacer  KafkaSender réactif  */
     @Bean
     public KafkaTemplate<String, Message> kafkaTemplate() {
         return new KafkaTemplate<>(producerFactory());
     }
 
-    /** 2. Configuration des Virtual Threads
-     * Le listener Kafka délegue le traitement au Executor VT dans le service
-     */
+    @Bean
+    public AsyncTaskExecutor virtualThreadTaskExecutor() {
+        return new TaskExecutorAdapter(
+                Executors.newVirtualThreadPerTaskExecutor()
+        );
+    }
+
+    @Bean
+    public DefaultErrorHandler errorHandler(KoAckDlqRecoverer recoverer) {
+
+        FixedBackOff backOff = new FixedBackOff(backoffMs, maxAttempts);
+
+        DefaultErrorHandler handler =
+                new DefaultErrorHandler(recoverer, backOff);
+
+        handler.setCommitRecovered(true);
+
+        return handler;
+    }
+
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory<String, Message>
+    kafkaListenerContainerFactory(
+            ConsumerFactory<String, Message> consumerFactory,
+            AsyncTaskExecutor virtualThreadTaskExecutor,
+            DefaultErrorHandler errorHandler
+    ) {
+
+        ConcurrentKafkaListenerContainerFactory<String, Message> factory =
+                new ConcurrentKafkaListenerContainerFactory<>();
+
+        // injection Spring
+        factory.setConsumerFactory(consumerFactory);
+
+        //mode OBLIGATOIRE pour DLQ + commit
+        factory.getContainerProperties().setAckMode(
+                ContainerProperties.AckMode.MANUAL_IMMEDIATE
+        );
+
+        // vt
+        factory.getContainerProperties()
+                .setListenerTaskExecutor(virtualThreadTaskExecutor);
+
+        // retry + DLQ
+        factory.setCommonErrorHandler(errorHandler);
+
+        factory.setConcurrency(1);
+
+        return factory;
+    }
 }

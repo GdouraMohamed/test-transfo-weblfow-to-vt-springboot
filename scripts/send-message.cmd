@@ -1,10 +1,11 @@
 @echo off
-REM Script pour envoyer un message de test au topic Kafka input-topic
+REM Script pour envoyer x messages de test au topic Kafka input-topic
 
 setlocal enabledelayedexpansion
 
 set KAFKA_CONTAINER=kafka
 set TOPIC=input-topic
+set MESSAGE_COUNT=5
 
 REM Vérifie que le container Kafka est en cours d'exécution
 docker ps | findstr /C:"%KAFKA_CONTAINER%" >nul 2>&1
@@ -14,38 +15,38 @@ if errorlevel 1 (
     exit /b 1
 )
 
-REM Génère un ID unique pour le message
-set /a RANDOM_NUM=%RANDOM%
-for /f "usebackq tokens=*" %%a in (`powershell -NoProfile -Command "Get-Date -Format 'yyyyMMddHHmm'"`) do set DATETIME=%%a
-set MESSAGE_ID=msg-%DATETIME%-%RANDOM_NUM%
-set KEY=test-key-%DATETIME%
-
-REM Timestamp ISO 8601 via PowerShell pour la robustesse
-for /f "usebackq tokens=*" %%a in (`powershell -NoProfile -Command "Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fffZ'"`) do set ISO_TIMESTAMP=%%a
-
-REM Crée le message JSON (sur une ligne)
-set MESSAGE={"id": "%MESSAGE_ID%", "content": "Test message from script", "timestamp": "%ISO_TIMESTAMP%", "status": "PENDING"}
-
-echo 📤 Envoi du message au topic '%TOPIC%'...
-echo Key: %KEY%
-echo Message: %MESSAGE%
+echo 📤 Envoi de %MESSAGE_COUNT% messages vers le topic '%TOPIC%'...
 echo.
 
-REM Envoie le message via kafka-console-producer (format: key:value sur une ligne)
-echo %KEY%:%MESSAGE% | docker exec -i %KAFKA_CONTAINER% kafka-console-producer --bootstrap-server localhost:9092 --topic %TOPIC% --property "parse.key=true" --property "key.separator=:"
+FOR /L %%i IN (1,1,%MESSAGE_COUNT%) DO (
 
-if errorlevel 1 (
-    echo.
-    echo ❌ Erreur lors de l'envoi du message
-    exit /b 1
+    REM Génère timestamp
+    for /f "usebackq tokens=*" %%a in (`powershell -NoProfile -Command "Get-Date -Format 'yyyyMMddHHmmssfff'"`) do set DATETIME=%%a
+    for /f "usebackq tokens=*" %%a in (`powershell -NoProfile -Command "Get-Date -Format 'yyyy-MM-ddTHH:mm:ss.fffZ'"`) do set ISO_TIMESTAMP=%%a
+
+    set MESSAGE_ID=msg-!DATETIME!-%%i
+    set KEY=test-key-%%i
+
+    set MESSAGE={"id":"!MESSAGE_ID!","content":"Load test %%i","timestamp":"!ISO_TIMESTAMP!","status":"NEW"}
+
+    echo !KEY!:!MESSAGE! | docker exec -i %KAFKA_CONTAINER% kafka-console-producer ^
+        --bootstrap-server localhost:9092 ^
+        --topic %TOPIC% ^
+        --property "parse.key=true" ^
+        --property "key.separator=:"
+
+    if %%i==1 echo → message 1 envoyé
+    if %%i==100 echo → message 100 envoyé
+    if %%i==500 echo → message 500 envoyé
+    if %%i==1000 echo → message 1000 envoyé
 )
 
 echo.
-echo ✅ Message envoyé avec succès!
+echo ✅ %MESSAGE_COUNT% messages envoyés avec succès
 echo.
-echo 💡 Conseils:
-echo    - Vérifiez les logs de l'application pour voir le traitement
-echo    - Consultez AKHQ (http://localhost:8090) pour voir les messages
-echo    - Le message ACK devrait apparaître dans le topic 'output-topic'
+echo 💡 À vérifier :
+echo    - Logs application (virtual=true)
+echo    - Pas de lag Kafka
+echo    - ACK dans output-topic
 
 endlocal
